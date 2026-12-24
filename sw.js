@@ -1,6 +1,6 @@
 /* Service worker : fonctionnement hors-ligne (cache des fichiers statiques) */
-const CACHE = 'ptits-plats-v7';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/data.js', 'js/adultes.js', 'js/conseils.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+const CACHE = 'ptits-plats-v8';
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'adultes.js', 'conseils.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
