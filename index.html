@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>P'tits Plats · menus bébé 0-24 mois</title>
+  <meta name="description" content="Organisez les repas de bébé de 0 à 24 mois : menus équilibrés, batch cooking 7 portions (four, casserole, Thermomix), allergènes et liste de courses.">
+  <meta name="theme-color" content="#2F5D50">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#semaine" aria-label="Accueil">
+      <span class="brand-mark" aria-hidden="true">🥄</span>
+      <span class="brand-text">P'tits Plats</span>
+    </a>
+    <div class="baby-chip" id="babyChip"></div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Navigation principale">
+    <a href="#semaine" data-tab="semaine"><span aria-hidden="true">📅</span><b>Menus</b></a>
+    <a href="#cuisine" data-tab="cuisine"><span aria-hidden="true">👩‍🍳</span><b>Cuisine</b></a>
+    <a href="#courses" data-tab="courses"><span aria-hidden="true">🛒</span><b>Courses</b></a>
+    <a href="#recettes" data-tab="recettes"><span aria-hidden="true">📖</span><b>Recettes</b></a>
+    <a href="#allergenes" data-tab="allergenes"><span aria-hidden="true">🥜</span><b>Allergènes</b></a>
+    <a href="#conseils" data-tab="conseils"><span aria-hidden="true">💡</span><b>Conseils</b></a>
+    <a href="#reglages" data-tab="reglages"><span aria-hidden="true">⚙️</span><b>Réglages</b></a>
+  </nav>
+
+  <main id="app" tabindex="-1"></main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" data-close aria-label="Fermer">✕</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/adultes.js"></script>
+  <script src="js/conseils.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
