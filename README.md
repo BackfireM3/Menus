@@ -42,16 +42,16 @@ Les données (réglages, cases cochées, allergènes) restent dans le navigateur
 | Fichier | Contenu |
 |---|---|
 | `index.html` | Structure de la page |
-| `css/style.css` | Styles (mobile d'abord, impression) |
-| `js/data.js` | **Recettes, ingrédients, quantités par âge, allergènes** — à modifier pour ajouter vos recettes |
-| `js/adultes.js` | Recettes des dîners des parents (31 plats) |
-| `js/conseils.js` | Textes de l'onglet Conseils |
-| `js/app.js` | Planificateur, générateur d'étapes, liste de courses, interface |
-| `sw.js`, `manifest.webmanifest`, `icons/` | Mode hors-ligne et installation |
+| `style.css` | Styles (mobile d'abord, impression) |
+| `data.js` | **Recettes, ingrédients, quantités par âge, allergènes** — à modifier pour ajouter vos recettes |
+| `adultes.js` | Recettes des dîners des parents (31 plats) |
+| `conseils.js` | Textes de l'onglet Conseils |
+| `app.js` | Planificateur, générateur d'étapes, liste de courses, interface |
+| `sw.js`, `manifest.webmanifest`, `icon*` | Mode hors-ligne et installation |
 
 ### Ajouter une recette
 
-Dans `js/data.js`, ajoutez un objet au tableau `BASES` (quantités pour 7 portions de 150 g, recalculées automatiquement selon l'âge) :
+Dans `data.js`, ajoutez un objet au tableau `BASES` (quantités pour 7 portions de 150 g, recalculées automatiquement selon l'âge) :
 
 ```js
 { id: "b-ma-recette", name: "Carotte & courgette", cat: "base", st: [2, 4], s: "PE", proc: "vapeur",

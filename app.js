@@ -35,10 +35,18 @@
   const LS_KEY = 'ptitsPlats.v1';
   function load() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; } }
   const S = Object.assign({ settings: {}, overrides: {}, shop: {}, allergens: {}, likes: {}, ui: {} }, load());
-  S.settings = Object.assign({ name: '', birth: '', divStart: 4, planStart: '', cookDay: 'dim', stageForce: 'auto', season: 'pref',
-    app: { thermomix: true, four: true, casserole: true } }, S.settings);
-  S.settings.adult = Object.assign({ on: true, persons: 2, variety: 4 }, S.settings.adult);
-  if (!S.settings.planStart) S.settings.planStart = isoDate(addDays(mondayOf(today()), ((today().getDay() + 6) % 7) >= 4 ? 7 : 0));
+  /* Complète les réglages manquants ou invalides : au démarrage, après un import, ou si une date est effacée */
+  const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  function normalize() {
+    ['settings', 'overrides', 'shop', 'allergens', 'likes', 'ui'].forEach(k => { if (!isObj(S[k])) S[k] = {}; });
+    S.settings = Object.assign({ name: '', birth: '', divStart: 4, planStart: '', cookDay: 'dim', stageForce: 'auto', season: 'pref' }, S.settings);
+    S.settings.app = Object.assign({ thermomix: true, four: true, casserole: true }, S.settings.app);
+    S.settings.adult = Object.assign({ on: true, persons: 2, variety: 4 }, S.settings.adult);
+    if (!isDate(S.settings.birth)) S.settings.birth = '';
+    if (!isDate(S.settings.planStart)) S.settings.planStart = isoDate(addDays(mondayOf(today()), ((today().getDay() + 6) % 7) >= 4 ? 7 : 0));
+  }
+  normalize();
   const cache = new Map();
   function save() { cache.clear(); try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { /* stockage indisponible */ } }
   save();
@@ -71,8 +79,30 @@
   const isSpice = k => ['épice', 'botte'].includes(ING[k].u);
   const PULSES = ['lentilles_corail', 'lentilles_vertes', 'pois_chiches', 'haricots_blancs'];
   const FEC = ['semoule', 'pates_alphabet', 'coquillettes', 'orzo', 'boulgour', 'riz', 'quinoa', 'polenta'];
-  function recAllergens(r) { const s = new Set(); (r.ing || []).forEach(([k]) => (ING[k].a || []).forEach(a => s.add(a))); if (r.id === 'b-pois-chiches') s.add('sesame*'); return [...s]; }
+  function recAllergens(r) { const s = new Set(); (r.ing || []).forEach(([k]) => (ING[k].a || []).forEach(a => s.add(a))); if (r.id === 'b-pois-chiches' && !excluded().has('sesame')) s.add('sesame*'); return [...s]; }
   function excluded() { const ex = new Set(); Object.entries(S.allergens).forEach(([k, v]) => { if (v && v.status === 'exclu') ex.add(k); }); return ex; }
+  const hasExcluded = (r, ex) => recAllergens(r).some(a => ex.has(a));
+  /* Textes sans l'aliment exclu (allergie déclarée) */
+  function oilTxt(st) {
+    const ex = excluded(); let t = st.oil;
+    if (ex.has('lait')) t = t.replace(' ou 1 noisette de beurre', '');
+    if (ex.has('fruits_coque')) t = t.replace('colza, noix ou olive', 'colza ou olive').replace(/colza \/ noix( en alternance)?/, 'colza');
+    return t;
+  }
+  const milkTxt = st => excluded().has('lait') ? 'Allergie au lait : lait adapté prescrit par votre médecin. Voyez avec lui les quantités et par quoi remplacer les laitages.' : st.milk;
+  const NO_DAIRY = '<li><i class="dot dairy"></i>Sans lait : équivalent du laitage conseillé par votre médecin</li>';
+  function tipOf(r) {
+    const ex = excluded(); const t = r.tip || '';
+    if (ex.has('sesame') && /tahini|sésame/i.test(t)) return '';
+    if (ex.has('lait') && /un peu de lait/i.test(t)) return '';
+    return t;
+  }
+  function ingLabel(k) {
+    const ex = excluded();
+    if (k === 'huile' && ex.has('fruits_coque')) return 'Huile de colza';
+    if (k === 'lait_infantile' && ex.has('lait')) return 'Lait adapté prescrit par le médecin (vérifier le stock)';
+    return ING[k].l;
+  }
   const inSeason = (r, s) => r.s.includes('T') || r.s.includes(s);
   const factorFor = (r, stage) => (STAGES[stage].portion || 150) / (r.ref || 150);
   const portionG = stage => STAGES[stage].portion || 150;
@@ -130,6 +160,7 @@
     const slots = launch ? 3 : 2;
     for (let i = 0; i < slots; i++) {
       let r = ov['b' + i] && BASES.find(x => x.id === ov['b' + i]);
+      if (r && hasExcluded(r, ex)) r = null; // choisie avant que l'allergie soit déclarée
       if (!r) {
         let pool = cands;
         if (stage === 4) { const plats = cands.filter(x => x.cat === 'plat'), autres = cands.filter(x => x.cat !== 'plat'); pool = (i === 0 && plats.length) ? plats : (autres.length ? autres : cands); }
@@ -495,8 +526,9 @@
     if (!excluded().has('oeuf')) add('oeuf', 1, 'œuf du mercredi');
     if (wk.launch) wk.days.forEach(d => { if (d.fruit.fresh) add(d.fruit.fresh, ING[d.fruit.fresh].p || 120, 'fruit frais écrasé'); });
     if (wk.touch) add(ALLERGEN_TOUCHES[wk.touch].item, 1, 'allergène de la semaine');
-    if (wk.stage >= 3) add('yaourt', 7, 'laitages');
-    if (wk.stage === 4) add('fromage_past', 140, '20 g/jour');
+    const noMilk = excluded().has('lait');
+    if (wk.stage >= 3 && !noMilk) add('yaourt', 7, 'laitages');
+    if (wk.stage === 4 && !noMilk) add('fromage_past', 140, '20 g/jour');
     add('huile', 1, 'à ajouter dans chaque purée');
     add('lait_infantile', 1, '');
     const groups = {};
@@ -697,8 +729,8 @@
     const st = STAGES[stage];
     return `<h3>Au moment de servir (${st.label})</h3><ul class="checks small">
       <li><b>${st.portion} g</b> par repas, ${esc(st.textureTxt.toLowerCase())}.</li>
-      <li>Ajoutez ${esc(st.oil)}, hors du feu.</li>
-      <li>Trop épais ? Un peu d'eau ou de lait infantile. Trop liquide ? Une cuillère de semoule fine ou de pomme de terre écrasée.</li>
+      <li>Ajoutez ${esc(oilTxt(st))}, hors du feu.</li>
+      <li>Trop épais ? Un peu d'eau ou du lait habituel de bébé. Trop liquide ? Une cuillère de ${excluded().has('gluten') ? '' : 'semoule fine ou de '}pomme de terre écrasée.</li>
       ${stage >= 3 ? '<li>Gardez quelques morceaux très fondants à part, à prendre avec les doigts.</li>' : ''}</ul>`;
   }
 
@@ -720,7 +752,7 @@
         <div class="stat"><b>${sessionsOf(wk).length}</b><span>sessions de cuisine</span></div>
         <div class="stat"><b>${7 * (st.perMeal === 2 ? 1 : 2)}</b><span>repas maison</span></div>
       </div>
-      <p class="milk"><span aria-hidden="true">🍼</span> ${esc(st.milk)}</p>
+      <p class="milk"><span aria-hidden="true">🍼</span> ${esc(milkTxt(st))}</p>
     </section>`;
     const isCur = wk.key === isoDate(mondayOf(today()));
     if (isCur) h += `${ageCard()}<div class="jump"><button class="btn small" data-today>↓ Voir aujourd'hui</button></div>`;
@@ -733,22 +765,23 @@
       const isToday = isoDate(d.date) === isoDate(today());
       const lunch = d.lunch.map(id => `<li><i class="dot base"></i>${rlink(id, wk.stage)} ${qty(portionOf(wk, id) + ' g' + cubesTxt(portionOf(wk, id)))} <span class="code">${codeOf(wk, id)}</span></li>`).join('');
       const touch = d.touch ? `<li class="touch"><i class="dot allergen"></i>${esc(ALLERGEN_TOUCHES[d.touch].txt)}</li>` : '';
-      const dairyMid = wk.stage === 4 ? '<li><i class="dot dairy"></i>Fromage pasteurisé <span class="qty">20 g</span> ou 1 laitage nature</li>' : '';
-      const snackDairy = wk.stage >= 3 ? '<li><i class="dot dairy"></i>Yaourt nature, fromage blanc ou petit-suisse <span class="qty">1 petit pot (≈ 100 g)</span>' + (wk.stage === 4 ? ' + pain <span class="qty">1 tranche (≈ 20 g)</span>' : '') + '</li>' : '';
+      const exA = excluded(), noMilk = exA.has('lait');
+      const dairyMid = wk.stage === 4 ? noMilk ? NO_DAIRY : '<li><i class="dot dairy"></i>Fromage pasteurisé <span class="qty">20 g</span> ou 1 laitage nature</li>' : '';
+      const snackDairy = wk.stage >= 3 ? noMilk ? NO_DAIRY : '<li><i class="dot dairy"></i>Yaourt nature, fromage blanc ou petit-suisse <span class="qty">1 petit pot (≈ 100 g)</span>' + (wk.stage === 4 && !exA.has('gluten') ? ' + pain <span class="qty">1 tranche (≈ 20 g)</span>' : '') + '</li>' : '';
       const snack = `<li><i class="dot fruit"></i>${fruitLabel(d.fruit, wk)}</li>${snackDairy}${touch}`;
       h += `<article class="day${isToday ? ' today' : ''}"${isToday ? ' id="today"' : ''}>
         <header><span class="dname">${DAYS[i]}</span><span class="ddate">${fmtShort(d.date)}${isToday ? ' · aujourd\'hui' : ''}</span></header>
         <div class="meal"><span class="mlabel">Midi</span><ul>
           ${lunch}${st.perMeal === 2 ? `<li class="sub">soit ${st.portion * 2} g au total, mélangées ou côte à côte</li>` : ''}
           <li><i class="dot prot"></i>${d.prot === 'oeuf' ? 'Œuf dur frais ' + qty(esc(st.egg)) : esc(PROT_SHORT[d.prot][0].toUpperCase() + PROT_SHORT[d.prot].slice(1)) + ' ' + qty(esc(st.proteinTxt))} <span class="code">${d.prot === 'oeuf' ? '' : wk.code + '-P'}</span></li>
-          <li class="sub">+ ${esc(st.oil)}</li>${d.doigts ? `<li class="finger">✋ <b>En option :</b> ${esc(d.doigts.n)}<small>${esc(d.doigts.how)} Doit s'écraser entre deux doigts.</small></li>` : ''}${dairyMid}
+          <li class="sub">+ ${esc(oilTxt(st))}</li>${d.doigts ? `<li class="finger">✋ <b>En option :</b> ${esc(d.doigts.n)}<small>${esc(d.doigts.how)} Doit s'écraser entre deux doigts.</small></li>` : ''}${dairyMid}
           ${st.perMeal === 2 ? snack : ''}
         </ul></div>
         ${st.perMeal === 2 ? '' : `<div class="meal"><span class="mlabel">Goûter</span><ul>${snack}</ul></div>`}
         ${d.dinner ? `<div class="meal"><span class="mlabel">Soir</span><ul>
           <li><i class="dot base"></i>${rlink(d.dinner, wk.stage)} ${qty(portionOf(wk, d.dinner) + ' g' + cubesTxt(portionOf(wk, d.dinner)))} <span class="code">${codeOf(wk, d.dinner)}</span>${wk.stage === 2 ? ' <span class="muted">(selon l\'appétit)</span>' : ''}</li>
-          <li class="sub">+ ${esc(st.oil)} · sans viande ni poisson</li>
-          ${wk.stage === 4 ? '<li><i class="dot dairy"></i>Laitage nature <span class="qty">1 pot</span></li>' : ''}
+          <li class="sub">+ ${esc(oilTxt(st))} · sans viande ni poisson</li>
+          ${wk.stage === 4 ? noMilk ? NO_DAIRY : '<li><i class="dot dairy"></i>Laitage nature <span class="qty">1 pot</span></li>' : ''}
         </ul></div>` : ''}
         ${wk.adult ? adultDayBlock(wk, i) : ''}
         ${defrostFor(wk, i)}
@@ -761,7 +794,7 @@
   function stage0View(wk) {
     const b = parseDate(S.settings.birth);
     let when = '';
-    if (b) { const start = new Date(b.getFullYear(), b.getMonth() + Math.floor(+S.settings.divStart || 4), b.getDate()); when = `<p>Début prévu de la diversification : <b>${fmtLong(start)}</b> (réglable dans Réglages, à décider avec votre pédiatre : entre 4 et 6 mois révolus).</p>`; }
+    if (b) { const start = new Date(b.getFullYear(), b.getMonth() + Math.floor(+S.settings.divStart || 4), b.getDate() + ((+S.settings.divStart || 4) % 1 ? 15 : 0)); when = `<p>Début prévu de la diversification : <b>${fmtLong(start)}</b> (réglable dans Réglages, à décider avec votre pédiatre : entre 4 et 6 mois révolus).</p>`; }
     return `<section class="stage0">${stageChip(0)}
       <h2>Pour l'instant, que du lait 🍼</h2>
       <p>${esc(STAGES[0].milk)}</p>${when}
@@ -858,7 +891,7 @@
     const typeLbl = { base: s.recipe.cat === 'plat' ? 'Plat' : s.recipe.cat === 'decouverte' ? 'Purée découverte' : 'Purée légumes & féculents', compote: 'Compote', tray: 'Protéines' }[s.kind];
     const ingList = s.ing.map(([k, q]) => `<li><span>${esc(ING[k].l)}</span><b>${esc(fmtQty(k, q))}</b></li>`).join('');
     const dispatch = s.kind === 'tray'
-      ? `6 mini-portions de ${st.proteinTxt} pour les midis de cette semaine (+ l'œuf frais le mercredi).`
+      ? `6 mini-portions de ${st.proteinTxt} pour les midis de cette semaine${excluded().has('oeuf') ? '' : ' (+ l\'œuf frais le mercredi)'}.`
       : `<b>${s.thisWeek}</b> portion${s.thisWeek > 1 ? 's' : ''} cette semaine · ${wk.launch && s.slot === 'b2' ? '+ <b>1</b> portion joker en réserve' : `<b>${s.nextWeek}</b> la semaine prochaine`}.`;
     const size = s.kind === 'tray' ? '' : `7 portions de ${s.portion} g${s.portion <= 170 ? ` (≈ ${Math.round(s.portion / 30)} cubes de 30 g)` : ' (petites boîtes)'}`;
     const methods = ['thermomix', 'four', 'casserole'];
@@ -877,7 +910,7 @@
       ${portionTable(wk, s)}
       <div class="method-tabs" role="tablist">${methods.map(m => `<button role="tab" class="mtab${m === s.appliance ? ' on' : ''}" data-mtab="${idx}:${m}">${METHOD_ICON[m]} ${METHOD_LABEL[m]}</button>`).join('')}</div>
       ${methods.map(m => `<ol class="steps" data-mpanel="${idx}:${m}" ${m === s.appliance ? '' : 'hidden'}>${steps(m).map(x => `<li>${esc(x)}</li>`).join('')}</ol>`).join('')}
-      ${s.recipe.tip ? `<p class="tip">💡 ${esc(s.recipe.tip)}</p>` : ''}
+      ${tipOf(s.recipe) ? `<p class="tip">💡 ${esc(tipOf(s.recipe))}</p>` : ''}
       <p class="freeze">🧊 Étiquette : <b>${s.code}</b> · ${esc(title)} · ${fmtShort(cookDate(wk))}</p>
     </article>`;
   }
@@ -911,7 +944,7 @@
       list.forEach(it => {
         total++; const q = fmtQty(it.k, it.q); const on = checked[it.k] === q; if (on) done++;
         h += `<li class="${on ? 'done' : ''}"><label><input type="checkbox" data-shop="${it.k}" data-q="${esc(q)}" ${on ? 'checked' : ''}>
-          <span class="si-name">${esc(ING[it.k].l)}${it.src.size ? `<small>${esc([...it.src].join(' · '))}</small>` : ''}</span>
+          <span class="si-name">${esc(ingLabel(it.k))}${it.src.size ? `<small>${esc([...it.src].join(' · '))}</small>` : ''}</span>
           <span class="si-q">${esc(q)}</span></label></li>`;
       });
       h += '</ul></section>';
@@ -922,7 +955,7 @@
   function shoppingText(wk) {
     const groups = shopping(wk); const order = ['fl', 'su', 'bp', 'cr', 'ep', 'ba'];
     let t = `🛒 Courses bébé – semaine du ${fmtShort(wk.monday)}\n`;
-    order.forEach(r => { if (!groups[r]) return; t += `\n${RAYONS[r].label.toUpperCase()}\n`; groups[r].forEach(it => { const q = fmtQty(it.k, it.q); t += `☐ ${ING[it.k].l}${q ? ' — ' + q : ''}\n`; }); });
+    order.forEach(r => { if (!groups[r]) return; t += `\n${RAYONS[r].label.toUpperCase()}\n`; groups[r].forEach(it => { const q = fmtQty(it.k, it.q); t += `☐ ${ingLabel(it.k)}${q ? ' — ' + q : ''}\n`; }); });
     return t;
   }
 
@@ -986,7 +1019,7 @@
       <div class="method-tabs">${methods.map(m => `<button class="mtab${m === def ? ' on' : ''}" data-mtab="m:${m}">${METHOD_ICON[m]} ${METHOD_LABEL[m]}</button>`).join('')}</div>
       ${methods.map(m => `<ol class="steps" data-mpanel="m:${m}" ${m === def ? '' : 'hidden'}>${steps(m).map(x => `<li>${esc(x)}</li>`).join('')}</ol>`).join('')}
       ${isC ? '' : serveTips(r, stage)}
-      ${r.tip ? `<p class="tip">💡 ${esc(r.tip)}</p>` : ''}
+      ${tipOf(r) ? `<p class="tip">💡 ${esc(tipOf(r))}</p>` : ''}
       <p class="freeze">🧊 Congélation : répartir en 7 portions, consommer dans les 2 semaines (jusqu'à 2-3 mois possible). Huile à ajouter au moment de servir.</p>`;
   }
 
@@ -998,7 +1031,7 @@
       <p>Les recommandations actuelles invitent à <b>introduire tous les allergènes dès le début de la diversification (4-6 mois)</b>, sans attendre, puis à les garder régulièrement au menu. L'appli ajoute chaque semaine une « touche allergène » au goûter (lundi et jeudi).</p>
       <div class="progress"><span style="width:${Math.round(intro / majors.length * 100)}%"></span></div>
       <p class="muted small">${intro}/${majors.length} allergènes majeurs introduits</p>
-      <div class="callout warn">En cas de gêne respiratoire, gonflement du visage, malaise ou vomissements répétés après un repas : <b>appelez le 15 ou le 112</b>. Si une allergie est confirmée, choisissez « Allergie : exclure » : l'aliment disparaît des menus et des courses.</div>
+      <div class="callout warn">En cas de gêne respiratoire, gonflement du visage, malaise ou vomissements répétés après un repas : <b>appelez le 15 ou le 112</b>. Si une allergie est confirmée, choisissez « Allergie : exclure » : l'aliment disparaît des repas de bébé et de leurs courses. Les dîners des parents ne sont pas filtrés.</div>
     </section><div class="al-list">`;
     ALLERGENS.forEach(a => {
       const v = S.allergens[a.k] || {};
@@ -1162,7 +1195,7 @@
     const t = e.target, d = t.dataset;
     if (d.shop) { const key = isoDate(viewMonday); const m = S.shop[key] = S.shop[key] || {}; if (t.checked) m[d.shop] = d.q; else delete m[d.shop]; save(); t.closest('li').classList.toggle('done', t.checked);
       const all = $$('[data-shop]'); const done = all.filter(x => x.checked).length; const bar = $('.progress span'); if (bar) bar.style.width = Math.round(done / all.length * 100) + '%'; return; }
-    if (d.set) { S.settings[d.set] = t.value; if (d.set === 'planStart' && t.value) S.settings.planStart = isoDate(mondayOf(parseDate(t.value))); save(); render(); toast('Enregistré'); return; }
+    if (d.set) { S.settings[d.set] = t.value; if (d.set === 'planStart' && t.value) S.settings.planStart = isoDate(mondayOf(parseDate(t.value))); normalize(); save(); render(); toast('Enregistré'); return; }
     if (d.adultSet) { S.settings.adult[d.adultSet] = d.adultSet === 'on' ? t.checked : +t.value; save(); render(); toast('Enregistré'); return; }
     if (d.app) { S.settings.app[d.app] = t.checked; save(); return; }
     if (d.alstatus) { const v = S.allergens[d.alstatus] = S.allergens[d.alstatus] || {}; v.status = t.value; if (t.value === 'ok' && !v.date) v.date = isoDate(today()); save(); render(); return; }
@@ -1171,7 +1204,7 @@
     if (d.rseason != null) { S.ui.rf.season = t.value; save(); return render(); }
     if (d.mstage) { $('#modalBody').innerHTML = recipeModal(d.mstage, +t.value); return; }
     if (d.import != null && t.files[0]) {
-      const fr = new FileReader(); fr.onload = () => { try { const o = JSON.parse(fr.result); ['settings', 'overrides', 'shop', 'allergens', 'likes', 'ui'].forEach(k => { if (o[k]) S[k] = o[k]; }); save(); render(); toast('Données importées ✔'); } catch (er) { toast('Fichier invalide'); } }; fr.readAsText(t.files[0]);
+      const fr = new FileReader(); fr.onload = () => { try { const o = JSON.parse(fr.result); const ks = ['settings', 'overrides', 'shop', 'allergens', 'likes', 'ui'].filter(k => isObj(o) && isObj(o[k])); if (!ks.length) throw new Error('vide'); ks.forEach(k => { S[k] = o[k]; }); normalize(); save(); render(); toast('Données importées ✔'); } catch (er) { toast('Fichier invalide'); } }; fr.readAsText(t.files[0]);
     }
   });
   document.addEventListener('input', e => {

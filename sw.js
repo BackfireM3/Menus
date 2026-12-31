@@ -1,5 +1,5 @@
 /* Service worker : fonctionnement hors-ligne (cache des fichiers statiques) */
-const CACHE = 'ptits-plats-v8';
+const CACHE = 'ptits-plats-v9';
 const FILES = ['./', 'index.html', 'style.css', 'data.js', 'adultes.js', 'conseils.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -13,8 +13,10 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
     fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
+      if (res.ok) { // ne jamais garder une page d'erreur pour le mode hors-ligne
+        const copy = res.clone();
+        e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)));
+      }
       return res;
     }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
   );
